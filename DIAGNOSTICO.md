@@ -30,24 +30,11 @@ tests/test_relatorio.py:22: AssertionError
 
 ## Causa apontada pelo agente
 
-Em `loja/relatorio.py`, `data_do_pedido` usa `datetime.fromtimestamp(criado_em)` sem
-informar fuso horário. Isso converte o instante usando o fuso local da máquina que executa o
-código. Na máquina local (horário de Campina Grande, UTC-3) o teste passa, mas no runner do
-GitHub Actions o fuso é UTC: o pedido de `2026-03-02 01:30 UTC` vira dia `2026-03-02`, quando
-no horário da loja ainda era `2026-03-01 22:30`.
+O problema estava em loja/relatorio.py. A função data_do_pedido chamava datetime.fromtimestamp(criado_em) sem passar fuso, então o instante era convertido usando o fuso local da máquina que rodava o código. Na máquina local (Campina Grande, UTC-3) o teste passava. No runner do GitHub Actions, que roda em UTC, o pedido de 2026-03-02 01:30 UTC caía no dia 2026-03-02 — só que no horário da loja ainda era 2026-03-01 22:30.
 
 ## A causa estava certa?
-
-Sim. O teste representa um pedido às 22h30 de 1º de março no horário da loja usando o
-instante UTC `2026-03-02 01:30`, e o log do runner mostra que o resultado foi `2026-03-02`.
-Ao fixar a conversão para o fuso `America/Fortaleza`, o resultado passou a ser
-`2026-03-01`, tanto localmente quanto no runner em UTC.
+Estava. O teste monta o pedido das 22h30 de 1º de março no horário da loja usando o instante UTC 2026-03-02 01:30, e o log do runner mostrava 2026-03-02 como resultado. Depois de fixar a conversão para America/Fortaleza, o resultado virou 2026-03-01 localmente e no runner em UTC.
 
 ## Correção aplicada
 
-Alterei `loja/relatorio.py` para converter o timestamp explicitamente no fuso da loja
-(`ZoneInfo("America/Fortaleza")`), tornando o resultado independente do fuso da máquina.
-Também adicionei `tzdata>=2024.1` em `requirements.txt` para garantir a base de fusos IANA
-em máquinas que não a tenham instalada (por exemplo, Windows). Descartei configurar
-`TZ=America/Fortaleza` no workflow do GitHub Actions, pois isso apenas mascararia o bug no
-runner e o código continuaria errado em qualquer outra máquina fora do fuso da loja.
+Troquei a conversão em loja/relatorio.py para usar ZoneInfo("America/Fortaleza") explicitamente, assim o resultado não depende mais do fuso da máquina. Também coloquei tzdata>=2024.1 no requirements.txt, porque em máquina sem base IANA instalada (Windows, por exemplo) o ZoneInfo não acha o fuso. Cheguei a considerar setar TZ=America/Fortaleza no workflow, mas isso só ia esconder o bug no runner, o código continuaria errado em qualquer máquina fora do fuso da loja.
